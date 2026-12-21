@@ -143,7 +143,7 @@ class Document(NetBoxModel):
             return None
 
     @property
-    def filename(self):
+    def filename(self) -> str | None:
         if self.external_url:
             return self.external_url
         elif self.document:
