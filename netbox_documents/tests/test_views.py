@@ -2,7 +2,9 @@ from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.test import RequestFactory, TestCase
+from django.urls import reverse
 
+from extras.models import CustomField
 from users.models import ObjectPermission, User
 
 from netbox_documents.models import Document
@@ -65,6 +67,41 @@ class DocumentPanelPermissionTest(TestCase):
         self.user = User.objects.get(pk=self.user.pk)
         self.extension.context['request'].user = self.user
         self.assertEqual(list(self.extension._get_documents()), [self.doc])
+
+
+class DocumentEditFormTest(TestCase):
+    """Saving a document through its form must not lose the values of custom fields."""
+
+    @classmethod
+    def setUpTestData(cls):
+        content_type = ContentType.objects.get_for_model(Document)
+        cls.field = CustomField.objects.create(name='revision', type='text')
+        cls.field.object_types.set([content_type])
+        cls.user = User.objects.create_superuser(username='editor')
+        cls.doc = Document.objects.create(
+            name='Plan', document_type='other', external_url='https://example.com/plan',
+            content_type=ContentType.objects.get_for_model(User), object_id=cls.user.pk,
+            custom_field_data={'revision': 'B'},
+        )
+
+    def setUp(self):
+        self.client.force_login(self.user)
+        self.url = reverse('plugins:netbox_documents:document_edit', args=[self.doc.pk])
+
+    def test_custom_fields_are_rendered(self):
+        self.assertContains(self.client.get(self.url), 'name="cf_revision"')
+
+    def test_unchanged_form_keeps_custom_field_values(self):
+        response = self.client.get(self.url)
+        form = response.context['form']
+        html = response.content.decode()
+        # like a browser, only send the fields which are part of the page
+        data = {name: form[name].value() for name in form.fields if f'name="{name}"' in html and form[name].value()}
+        data.pop('document', None)
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 302)
+        self.doc.refresh_from_db()
+        self.assertEqual(self.doc.custom_field_data, {'revision': 'B'})
 
 
 class DocumentTableTest(TestCase):

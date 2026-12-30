@@ -35,6 +35,15 @@
 
         {% render_field form.document_type %}
 
+        {% if form.custom_fields %}
+        <div class="field-group my-5">
+            <div class="row mb-2">
+              <h5 class="text-center">Custom Fields</h5>
+            </div>
+            {% render_custom_fields form %}
+        </div>
+        {% endif %}
+
         <div class="field-group my-5">
             <div class="row mb-2">
               <h5 class="text-center">Comments</h5>
